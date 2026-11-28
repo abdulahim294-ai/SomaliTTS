@@ -1,7 +1,25 @@
 import { createSupabaseContext } from "npm:@supabase/server";
 import { EdgeTTS } from "npm:node-edge-tts@1.2.12";
 
-const allowedVoices = new Set(["so-SO-MuuseNeural", "so-SO-UbaxNeural"]);
+const allowedVoices: Record<string, string> = {
+  "so-SO-MuuseNeural":"so-SO","so-SO-UbaxNeural":"so-SO",
+  "ar-AE-FatimaNeural":"ar-AE","ar-AE-HamdanNeural":"ar-AE","ar-BH-LailaNeural":"ar-BH","ar-BH-AliNeural":"ar-BH",
+  "ar-DZ-AminaNeural":"ar-DZ","ar-DZ-IsmaelNeural":"ar-DZ","ar-EG-SalmaNeural":"ar-EG","ar-EG-ShakirNeural":"ar-EG",
+  "ar-IQ-RanaNeural":"ar-IQ","ar-IQ-BasselNeural":"ar-IQ","ar-JO-SanaNeural":"ar-JO","ar-JO-TaimNeural":"ar-JO",
+  "ar-KW-NouraNeural":"ar-KW","ar-KW-FahedNeural":"ar-KW","ar-LB-LaylaNeural":"ar-LB","ar-LB-RamiNeural":"ar-LB",
+  "ar-LY-ImanNeural":"ar-LY","ar-LY-OmarNeural":"ar-LY","ar-MA-MounaNeural":"ar-MA","ar-MA-JamalNeural":"ar-MA",
+  "ar-OM-AyshaNeural":"ar-OM","ar-OM-AbdullahNeural":"ar-OM","ar-QA-AmalNeural":"ar-QA","ar-QA-MoazNeural":"ar-QA",
+  "ar-SA-ZariyahNeural":"ar-SA","ar-SA-HamedNeural":"ar-SA","ar-SY-AmanyNeural":"ar-SY","ar-SY-LaithNeural":"ar-SY",
+  "ar-TN-ReemNeural":"ar-TN","ar-TN-HediNeural":"ar-TN","ar-YE-MaryamNeural":"ar-YE","ar-YE-SalehNeural":"ar-YE",
+  "en-US-GuyNeural":"en-US","en-US-AriaNeural":"en-US","en-GB-RyanNeural":"en-GB","en-GB-SoniaNeural":"en-GB",
+  "sw-KE-RafikiNeural":"sw-KE","sw-KE-ZuriNeural":"sw-KE","fr-FR-HenriNeural":"fr-FR","fr-FR-DeniseNeural":"fr-FR",
+  "tr-TR-AhmetNeural":"tr-TR","tr-TR-EmelNeural":"tr-TR","hi-IN-MadhurNeural":"hi-IN","hi-IN-SwaraNeural":"hi-IN",
+  "ur-PK-AsadNeural":"ur-PK","ur-PK-UzmaNeural":"ur-PK","id-ID-ArdiNeural":"id-ID","id-ID-GadisNeural":"id-ID",
+  "es-ES-AlvaroNeural":"es-ES","es-ES-ElviraNeural":"es-ES","de-DE-ConradNeural":"de-DE","de-DE-KatjaNeural":"de-DE",
+  "pt-BR-AntonioNeural":"pt-BR","pt-BR-FranciscaNeural":"pt-BR","ja-JP-KeitaNeural":"ja-JP","ja-JP-NanamiNeural":"ja-JP",
+  "ko-KR-InJoonNeural":"ko-KR","ko-KR-SunHiNeural":"ko-KR","zh-CN-YunxiNeural":"zh-CN","zh-CN-XiaoxiaoNeural":"zh-CN",
+  "am-ET-AmehaNeural":"am-ET","am-ET-MekdesNeural":"am-ET"
+};
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -22,10 +40,13 @@ function splitText(text: string, limit = 3000): string[] {
   return out;
 }
 
-async function synthesizeChunk(text: string, voice: string): Promise<Uint8Array> {
+async function synthesizeChunk(text: string, voice: string, lang: string, rate: number, pitch: number, volume: number): Promise<Uint8Array> {
   const tts = new EdgeTTS({
     voice,
-    lang: "so-SO",
+    lang,
+    rate: rate === 0 ? "default" : `${rate > 0 ? "+" : ""}${rate}%`,
+    pitch: pitch === 0 ? "default" : `${pitch > 0 ? "+" : ""}${pitch}Hz`,
+    volume: volume === 0 ? "default" : `${volume > 0 ? "+" : ""}${volume}%`,
     outputFormat: "audio-24khz-96kbitrate-mono-mp3",
     timeout: 60000,
   });
@@ -54,12 +75,16 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const text = typeof body.text === "string" ? body.text.trim() : "";
     const voice = typeof body.voice === "string" ? body.voice : "";
+    const lang = allowedVoices[voice];
+    const rate = Math.max(-40, Math.min(40, Number(body.rate) || 0));
+    const pitch = Math.max(-20, Math.min(20, Number(body.pitch) || 0));
+    const volume = Math.max(-50, Math.min(20, Number(body.volume) || 0));
     if (!text || text.length > 12000) throw new Error("النص يجب ألا يتجاوز 12,000 حرف.");
-    if (!allowedVoices.has(voice)) throw new Error("معرّف الصوت غير مسموح.");
+    if (!lang) throw new Error("معرّف الصوت غير مسموح.");
 
     const parts: Uint8Array[] = [];
     for (const chunk of splitText(text)) {
-      parts.push(await synthesizeChunk(chunk, voice));
+      parts.push(await synthesizeChunk(chunk, voice, lang, rate, pitch, volume));
     }
     const total = parts.reduce((n, part) => n + part.length, 0);
     const output = new Uint8Array(total);

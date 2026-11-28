@@ -4,14 +4,114 @@ const URL="https://eczhhuhwrxfuzfczycug.supabase.co",KEY="sb_publishable_NduGBJG
 const db=createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 let user,profiles=[],recorded=null,recorder=null,stream=null,recordUrl=null,avatarUrl=null;
 const msg=(id,t,k="")=>{const e=$(id);e.textContent=t;e.className="status show"+(k?" "+k:"")};
-const safe=s=>(s||"somali-audio").normalize("NFKD").replace(/[^a-zA-Z0-9_-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,45)||"somali-audio";
+const safe=s=>(s||"audio-file").normalize("NFKC").replace(/[^a-zA-Z0-9\u0600-\u06FF_-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,45)||"audio-file";
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function tab(t){document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id==="panel-"+t));if(t==="voices")loadVoices();if(t==="library")loadAudio()}
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
-$("engine").onchange=()=>{$("cloneChoiceWrap").hidden=$("engine").value!=="clone";$("instructionWrap").hidden=true};
+
+const VOICE_CATALOG=[
+ {lang:"so",name:"الصومالية",voices:[["so-SO-MuuseNeural","Muuse · رجالي"],["so-SO-UbaxNeural","Ubax · نسائي"]]},
+ {lang:"ar-EG",name:"العربية المصرية",voices:[["ar-EG-ShakirNeural","Shakir · رجالي"],["ar-EG-SalmaNeural","Salma · نسائي"]]},
+ {lang:"ar-SA",name:"العربية السعودية",voices:[["ar-SA-HamedNeural","Hamed · رجالي"],["ar-SA-ZariyahNeural","Zariyah · نسائي"]]},
+ {lang:"ar-AE",name:"العربية الإماراتية",voices:[["ar-AE-HamdanNeural","Hamdan · رجالي"],["ar-AE-FatimaNeural","Fatima · نسائي"]]},
+ {lang:"ar-JO",name:"العربية الأردنية",voices:[["ar-JO-TaimNeural","Taim · رجالي"],["ar-JO-SanaNeural","Sana · نسائي"]]},
+ {lang:"ar-LB",name:"العربية اللبنانية",voices:[["ar-LB-RamiNeural","Rami · رجالي"],["ar-LB-LaylaNeural","Layla · نسائي"]]},
+ {lang:"ar-IQ",name:"العربية العراقية",voices:[["ar-IQ-BasselNeural","Bassel · رجالي"],["ar-IQ-RanaNeural","Rana · نسائي"]]},
+ {lang:"ar-KW",name:"العربية الكويتية",voices:[["ar-KW-FahedNeural","Fahed · رجالي"],["ar-KW-NouraNeural","Noura · نسائي"]]},
+ {lang:"ar-MA",name:"العربية المغربية",voices:[["ar-MA-JamalNeural","Jamal · رجالي"],["ar-MA-MounaNeural","Mouna · نسائي"]]},
+ {lang:"ar-TN",name:"العربية التونسية",voices:[["ar-TN-HediNeural","Hedi · رجالي"],["ar-TN-ReemNeural","Reem · نسائي"]]},
+ {lang:"ar-YE",name:"العربية اليمنية",voices:[["ar-YE-SalehNeural","Saleh · رجالي"],["ar-YE-MaryamNeural","Maryam · نسائي"]]},
+ {lang:"ar-LY",name:"العربية الليبية",voices:[["ar-LY-OmarNeural","Omar · رجالي"],["ar-LY-ImanNeural","Iman · نسائي"]]},
+ {lang:"ar-SY",name:"العربية السورية",voices:[["ar-SY-LaithNeural","Laith · رجالي"],["ar-SY-AmanyNeural","Amany · نسائي"]]},
+ {lang:"ar-DZ",name:"العربية الجزائرية",voices:[["ar-DZ-IsmaelNeural","Ismael · رجالي"],["ar-DZ-AminaNeural","Amina · نسائي"]]},
+ {lang:"ar-BH",name:"العربية البحرينية",voices:[["ar-BH-AliNeural","Ali · رجالي"],["ar-BH-LailaNeural","Laila · نسائي"]]},
+ {lang:"ar-OM",name:"العربية العُمانية",voices:[["ar-OM-AbdullahNeural","Abdullah · رجالي"],["ar-OM-AyshaNeural","Aysha · نسائي"]]},
+ {lang:"ar-QA",name:"العربية القطرية",voices:[["ar-QA-MoazNeural","Moaz · رجالي"],["ar-QA-AmalNeural","Amal · نسائي"]]},
+ {lang:"en-US",name:"الإنجليزية الأمريكية",voices:[["en-US-GuyNeural","Guy · رجالي"],["en-US-AriaNeural","Aria · نسائي"]]},
+ {lang:"en-GB",name:"الإنجليزية البريطانية",voices:[["en-GB-RyanNeural","Ryan · رجالي"],["en-GB-SoniaNeural","Sonia · نسائي"]]},
+ {lang:"sw-KE",name:"السواحيلية الكينية",voices:[["sw-KE-RafikiNeural","Rafiki · رجالي"],["sw-KE-ZuriNeural","Zuri · نسائي"]]},
+ {lang:"fr-FR",name:"الفرنسية",voices:[["fr-FR-HenriNeural","Henri · رجالي"],["fr-FR-DeniseNeural","Denise · نسائي"]]},
+ {lang:"tr-TR",name:"التركية",voices:[["tr-TR-AhmetNeural","Ahmet · رجالي"],["tr-TR-EmelNeural","Emel · نسائي"]]},
+ {lang:"hi-IN",name:"الهندية",voices:[["hi-IN-MadhurNeural","Madhur · رجالي"],["hi-IN-SwaraNeural","Swara · نسائي"]]},
+ {lang:"ur-PK",name:"الأردية",voices:[["ur-PK-AsadNeural","Asad · رجالي"],["ur-PK-UzmaNeural","Uzma · نسائي"]]},
+ {lang:"id-ID",name:"الإندونيسية",voices:[["id-ID-ArdiNeural","Ardi · رجالي"],["id-ID-GadisNeural","Gadis · نسائي"]]},
+ {lang:"es-ES",name:"الإسبانية",voices:[["es-ES-AlvaroNeural","Alvaro · رجالي"],["es-ES-ElviraNeural","Elvira · نسائي"]]},
+ {lang:"de-DE",name:"الألمانية",voices:[["de-DE-ConradNeural","Conrad · رجالي"],["de-DE-KatjaNeural","Katja · نسائي"]]},
+ {lang:"pt-BR",name:"البرتغالية البرازيلية",voices:[["pt-BR-AntonioNeural","Antonio · رجالي"],["pt-BR-FranciscaNeural","Francisca · نسائي"]]},
+ {lang:"ja-JP",name:"اليابانية",voices:[["ja-JP-KeitaNeural","Keita · رجالي"],["ja-JP-NanamiNeural","Nanami · نسائي"]]},
+ {lang:"ko-KR",name:"الكورية",voices:[["ko-KR-InJoonNeural","InJoon · رجالي"],["ko-KR-SunHiNeural","SunHi · نسائي"]]},
+ {lang:"zh-CN",name:"الصينية المبسطة",voices:[["zh-CN-YunxiNeural","Yunxi · رجالي"],["zh-CN-XiaoxiaoNeural","Xiaoxiao · نسائي"]]},
+ {lang:"am-ET",name:"الأمهرية",voices:[["am-ET-AmehaNeural","Ameha · رجالي"],["am-ET-MekdesNeural","Mekdes · نسائي"]]}
+];
+const OMNI_LANGUAGES=[
+ ["so","Somali"],["arb","Standard Arabic"],["arz","Egyptian Arabic"],["afb","Gulf Arabic"],["ars","Najdi Arabic"],["acw","Hijazi Arabic"],["apc","Levantine Arabic"],["ary","Moroccan Arabic"],["apd","Sudanese Arabic"],["aeb","Tunisian Arabic"],["arq","Algerian Arabic"],["ayl","Libyan Arabic"],["acm","Mesopotamian Arabic"],["acx","Omani Arabic"],["aec","Saidi Arabic"],["shu","Chadian Arabic"],["avl","Eastern Egyptian Bedawi Arabic"],["en","English"],["sw","Swahili"],["fr","French"],["tr","Turkish"],["hi","Hindi"],["ur","Urdu"],["id","Indonesian"],["es","Spanish"],["de","German"],["pt","Portuguese"],["ja","Japanese"],["ko","Korean"],["zh","Chinese"],["am","Amharic"],["fa","Persian"],["bn","Bengali"],["ha","Hausa"],["yo","Yoruba"],["wo","Wolof"],["ig","Igbo"],["ru","Russian"],["it","Italian"],["nl","Dutch"],["pl","Polish"],["vi","Vietnamese"],["th","Thai"],["he","Hebrew"],["ps","Pashto"]
+];
+const PERFORMANCE={
+ neutral:{speed:1,pitch:0,volume:100,instruct:""},
+ calm:{speed:.9,pitch:-3,volume:92,instruct:"Speak calmly, gently, and clearly, with measured pacing."},
+ serious:{speed:.94,pitch:-2,volume:100,instruct:"Use a serious, confident, composed documentary narration style."},
+ sad:{speed:.9,pitch:-5,volume:88,instruct:"Speak with restrained sadness and a reflective, subdued delivery."},
+ cheerful:{speed:1.08,pitch:4,volume:105,instruct:"Speak warmly and cheerfully with a bright, friendly delivery."},
+ energetic:{speed:1.16,pitch:5,volume:110,instruct:"Use an energetic, enthusiastic, dynamic delivery."},
+ story:{speed:.96,pitch:1,volume:102,instruct:"Use expressive cinematic storytelling with natural pauses and clear emphasis."},
+ whisper:{speed:.92,pitch:-8,volume:72,instruct:"Use a very soft, intimate, quiet delivery."},
+ custom:{speed:1,pitch:0,volume:100,instruct:""}
+};
+function populateLanguages(){
+ const l=$("languageSelect");l.replaceChildren();
+ for(const v of VOICE_CATALOG){const o=document.createElement("option");o.value=v.lang;o.textContent=v.name;l.append(o)}
+ try{l.value=localStorage.getItem("somalitts_language")||"so"}catch{}
+ if(!l.value)l.value="so";
+ populateVoices();
+}
+function populateVoices(){
+ const lang=$("languageSelect").value,item=VOICE_CATALOG.find(x=>x.lang===lang)||VOICE_CATALOG[0],v=$("voiceSelect");
+ v.replaceChildren();for(const [id,label] of item.voices){const o=document.createElement("option");o.value=id;o.textContent=label;v.append(o)}
+ try{v.value=localStorage.getItem("somalitts_voice_"+lang)||item.voices[0][0]}catch{}
+ if(!v.value)v.selectedIndex=0;
+}
+function selectedOmniLanguage(){const selected=$("cloneLanguageSelect").value;return OMNI_LANGUAGES.find(x=>x[0]===selected)?.[1]||"Somali";}
+function populateCloneLanguages(){const el=$("cloneLanguageSelect");el.replaceChildren();for(const [code,name] of OMNI_LANGUAGES){const o=document.createElement("option");o.value=code;o.textContent=name;el.append(o)}try{el.value=localStorage.getItem("somalitts_clone_language")||"so"}catch{}if(!el.value)el.value="so";}
+populateCloneLanguages();
+$("cloneLanguageSelect").onchange=()=>{try{localStorage.setItem("somalitts_clone_language",$("cloneLanguageSelect").value)}catch{}};
+function updateControlLabels(){
+ $("speedValue").textContent=Number($("speedControl").value).toFixed(2)+"×";
+ $("pitchValue").textContent=Number($("pitchControl").value)+" Hz";
+ $("volumeValue").textContent=$("volumeControl").value+"%";
+ $("stepsValue").textContent=$("stepsControl").value;
+ $("guidanceValue").textContent=Number($("guidanceControl").value).toFixed(1);
+}
+function applyPerformancePreset(){
+ const p=PERFORMANCE[$("emotionPreset").value]||PERFORMANCE.neutral;
+ $("speedControl").value=p.speed;$("pitchControl").value=p.pitch;$("volumeControl").value=p.volume;
+ $("customInstruction").value=p.instruct;
+ $("customInstructionWrap").hidden=$("emotionPreset").value!=="custom";
+ updateControlLabels();
+}
+function selectedInstruction(){
+ const custom=$("customInstruction").value.trim();
+ if(custom)return custom;
+ return (PERFORMANCE[$("emotionPreset").value]||PERFORMANCE.neutral).instruct;
+}
+populateLanguages();
+$("languageSelect").onchange=()=>{populateVoices();try{localStorage.setItem("somalitts_language",$("languageSelect").value)}catch{}};
+$("voiceSelect").onchange=()=>{try{localStorage.setItem("somalitts_voice_"+$("languageSelect").value,$("voiceSelect").value)}catch{}};
+$("emotionPreset").onchange=applyPerformancePreset;
+["speedControl","pitchControl","volumeControl","stepsControl","guidanceControl"].forEach(id=>$(id).oninput=updateControlLabels);
+$("engine").onchange=()=>{
+ const clone=$("engine").value==="clone";
+ $("cloneChoiceWrap").hidden=!clone;$("edgeVoiceWrap").hidden=clone;$("edgeLanguageWrap").hidden=clone;$("cloneLanguageWrap").hidden=!clone;
+ $("pitchControl").disabled=clone;$("volumeControl").disabled=clone;
+ $("pitchHint").textContent=clone?"تعديل الطبقة المستقل غير متاح في OmniVoice حالياً.":"رفع أو خفض طبقة الصوت في محرك Neural القياسي.";
+ $("volumeHint").textContent=clone?"مستوى الصوت الأصلي محفوظ؛ يمكنك ضبط مستوى التشغيل بعد التوليد.":"تحكم في شدة إخراج محرك Neural القياسي.";
+ $("advancedCloneSettings").hidden=!clone;
+};
+$("engine").onchange();
+applyPerformancePreset();
+
 $("speechText").oninput=updateTextStats;
 function wavHeader(samples,rate){const b=new ArrayBuffer(44+samples.length*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};w(0,"RIFF");v.setUint32(4,36+samples.length*2,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,samples.length*2,true);for(let i=0;i<samples.length;i++){const x=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true)}return new Blob([b],{type:"audio/wav"})}
-async function toWav(blobs){
+async function toWav(blobs,gain=1){
  const C=window.AudioContext||window.webkitAudioContext;
  if(!C)throw Error("استخدم Chrome محدّثاً لمعالجة الصوت.");
  const c=new C();
@@ -51,6 +151,7 @@ async function toWav(blobs){
    out.set(seg.subarray(overlap),pos);
    pos+=seg.length-overlap;
   }
+  for(let i=0;i<out.length;i++)out[i]=Math.max(-1,Math.min(1,out[i]*gain));
   return wavHeader(out,rate);
  }finally{await c.close().catch(()=>{})}
 }
@@ -62,8 +163,8 @@ async function loadAudio(){if(!user)return;const {data,error}=await db.from("gen
 async function saveProfile(file){const name=$("voiceName").value.trim(),transcript=$("referenceText").value.trim(),image=$("voiceAvatar").files[0];if(!name)throw Error("أدخل اسماً للصوت.");if(image&&(!["image/png","image/jpeg","image/webp"].includes(image.type)||image.size>2*1024*1024))throw Error("الصورة يجب أن تكون PNG أو JPG أو WebP وأقل من 2 MB.");const wav=await normalized(file);const created=await db.from("voice_models").insert({user_id:user.id,name,provider:"pending",status:"pending",consent_status:"pending",language_code:"so",metadata:{}}).select("id").single();if(created.error)throw created.error;const id=created.data.id;let samplePath="",avatarPath="",sampleRowCreated=false;try{samplePath=user.id+"/"+id+"/reference.wav";let r=await db.storage.from(VB).upload(samplePath,wav,{contentType:"audio/wav"});if(r.error)throw r.error;r=await db.from("voice_samples").insert({user_id:user.id,voice_model_id:id,storage_path:samplePath,mime_type:"audio/wav",size_bytes:wav.size,reference_text:transcript,validation_status:"uploaded"});if(r.error)throw r.error;sampleRowCreated=true;if(image){avatarPath=user.id+"/"+id+"/avatar."+({ "image/png":"png","image/jpeg":"jpg","image/webp":"webp"}[image.type]);r=await db.storage.from(IB).upload(avatarPath,image,{contentType:image.type});if(r.error)throw r.error}r=await db.from("voice_models").update({provider:"omnivoice",status:"ready",consent_status:"verified",consent_version:"self-recorded-v1",consent_recorded_at:new Date().toISOString(),source_sample_path:samplePath,metadata:avatarPath?{avatar_path:avatarPath}:{}}).eq("id",id).eq("user_id",user.id);if(r.error)throw r.error;return id}catch(e){if(sampleRowCreated)await db.from("voice_samples").delete().eq("user_id",user.id).eq("voice_model_id",id);if(samplePath)await db.storage.from(VB).remove([samplePath]);if(avatarPath)await db.storage.from(IB).remove([avatarPath]);await db.from("voice_models").update({status:"failed",deleted_at:new Date().toISOString()}).eq("id",id);throw e}}
 async function getSample(id){const {data:s,error}=await db.from("voice_samples").select("storage_path,mime_type,reference_text").eq("user_id",user.id).eq("voice_model_id",id).order("created_at",{ascending:false}).limit(1).maybeSingle();if(error)throw error;if(!s)throw Error("لم نعثر على العينة المرجعية لهذا الصوت.");const {data:file,error:e}=await db.storage.from(VB).download(s.storage_path);if(e)throw e;return {file:new File([file],"reference.wav",{type:s.mime_type||"audio/wav"}),text:s.reference_text||""}}
 function chunks(text,max=420){const out=[];let cur="";for(const sentence of (text.match(/[^.!?؟\n]+[.!?؟\n]*/gu)||[text])){const s=sentence.trim();if(!s)continue;if((cur+" "+s).trim().length>max&&cur){out.push(cur);cur=s}else cur=(cur+" "+s).trim();while(cur.length>max){out.push(cur.slice(0,max));cur=cur.slice(max)}}if(cur)out.push(cur);return out}
-async function cloneTTS(text,id,instruction){const ref=await getSample(id);const {data:{session},error}=await db.auth.getSession();if(error||!session?.access_token)throw Error("انتهت جلسة مكتبتك. حدّث الصفحة وحاول مجدداً.");const parts=[],cs=chunks(text,420);for(let i=0;i<cs.length;i++){msg("generateStatus","الاتصال الآمن بـ OmniVoice: إنشاء الجزء "+(i+1)+" من "+cs.length+"…");const form=new FormData();form.append("text",cs[i]);form.append("ref_text",ref.text||"");form.append("instruction","");form.append("reference",ref.file,"reference.wav");const res=await fetch(URL+"/functions/v1/omnivoice-tts",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+session.access_token},body:form});if(!res.ok){let detail={};try{detail=await res.json()}catch{}throw Error(detail.error?.message||"تعذر الاتصال بخدمة OmniVoice (HTTP "+res.status+").");}const blob=await res.blob();if(!blob.size||(!blob.type.startsWith("audio/")&&!blob.type.includes("octet-stream")))throw Error("أعاد OmniVoice ملفاً غير صوتي.");parts.push(blob)}return toWav(parts)}
-async function edgeTTS(text,voice){const {data:{session}}=await db.auth.getSession();const r=await fetch(URL+"/functions/v1/edge-tts",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({text,voice})});if(!r.ok){let e={};try{e=await r.json()}catch{}throw Error(e.error?.message||e.error||"فشل Microsoft Edge TTS")}return r.blob()}
+async function cloneTTS(text,id,instruction,language,speed){const ref=await getSample(id);const {data:{session},error}=await db.auth.getSession();if(error||!session?.access_token)throw Error("انتهت جلسة مكتبتك. حدّث الصفحة وحاول مجدداً.");const parts=[],cs=chunks(text,420);for(let i=0;i<cs.length;i++){msg("generateStatus","الاتصال الآمن بـ OmniVoice: إنشاء الجزء "+(i+1)+" من "+cs.length+"…");const form=new FormData();form.append("text",cs[i]);form.append("ref_text",ref.text||"");form.append("instruction",instruction||"");form.append("language",language||"Somali");form.append("speed",String(speed||1));form.append("steps",$("stepsControl").value);form.append("guidance",$("guidanceControl").value);form.append("denoise",String($("denoiseControl").checked));form.append("preprocess",String($("preprocessControl").checked));form.append("postprocess",String($("postprocessControl").checked));form.append("reference",ref.file,"reference.wav");const res=await fetch(URL+"/functions/v1/omnivoice-tts",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+session.access_token},body:form});if(!res.ok){let detail={};try{detail=await res.json()}catch{}throw Error(detail.error?.message||"تعذر الاتصال بخدمة OmniVoice (HTTP "+res.status+").");}const blob=await res.blob();if(!blob.size||(!blob.type.startsWith("audio/")&&!blob.type.includes("octet-stream")))throw Error("أعاد OmniVoice ملفاً غير صوتي.");parts.push(blob)}return toWav(parts,Number($("volumeControl").value)/100)}
+async function edgeTTS(text,voice,controls){const {data:{session}}=await db.auth.getSession();const r=await fetch(URL+"/functions/v1/edge-tts",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({text,voice,rate:controls.rate,pitch:controls.pitch,volume:controls.volume})});if(!r.ok){let e={};try{e=await r.json()}catch{}throw Error(e.error?.message||e.error||"فشل Microsoft Edge TTS")}return r.blob()}
 async function storeAudio(blob,text,title,provider,modelId){const mp3=blob.type.includes("mpeg"),mime=mp3?"audio/mpeg":"audio/wav",path=user.id+"/"+crypto.randomUUID()+"-"+safe(title)+"."+(mp3?"mp3":"wav");let r=await db.storage.from(AB).upload(path,blob,{contentType:mime});if(r.error)throw r.error;r=await db.from("generated_audio").insert({user_id:user.id,voice_model_id:modelId||null,title:(title||text.slice(0,55)).slice(0,80),text_content:text,provider,storage_path:path,mime_type:mime,size_bytes:blob.size});if(r.error){await db.storage.from(AB).remove([path]);throw r.error}}
 function updateTextStats(){const v=$("speechText").value;const words=(v.trim().match(/\S+/gu)||[]).length;const seconds=Math.round(words/125*60);$("textCount").textContent=v.length+" / 12,000";$("textStats").textContent=words+" كلمة · مدة تقديرية "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")+" عند 125 كلمة/دقيقة";}
 function cleanSomaliText(v){return v.replace(/\r\n?/g,"\n").split("\n").map(line=>line.replace(/[\t ]+/g," ").trim().replace(/\s+([،,.!?؟:;])/gu,"$1").replace(/([،,.!?؟:;])(?=\S)/gu,"$1 ")).join("\n").replace(/\n{3,}/g,"\n\n").trim();}
@@ -72,11 +173,11 @@ try{$("pronunciationMap").value=localStorage.getItem("somalitts_pronunciation_ma
 $("pronunciationMap").oninput=()=>{try{localStorage.setItem("somalitts_pronunciation_map",$("pronunciationMap").value)}catch{}};
 $("cleanTextBtn").onclick=()=>{$("speechText").value=cleanSomaliText($("speechText").value);updateTextStats()};
 $("paragraphTextBtn").onclick=()=>{const v=cleanSomaliText($("speechText").value).replace(/\s+/g," ");const sentences=v.match(/[^.!?؟]+[.!?؟]?/gu)||[];const paragraphs=[];for(let i=0;i<sentences.length;i+=2)paragraphs.push(sentences.slice(i,i+2).join(" ").trim());$("speechText").value=paragraphs.join("\n\n");updateTextStats()};
-$("testTextBtn").onclick=()=>{$("speechText").value="Maanta waxaan idiin hayaa sheeko aad u xiiso badan. Sheekadani waxay ina tusaysaa in qof walba uu leeyahay cod iyo sheeko u gaar ah.";updateTextStats()};
+$("testTextBtn").onclick=()=>{$("speechText").value="مرحباً بكم. اليوم لدينا قصة تستحق أن نستمع إليها حتى النهاية، لأن وراء كل شخصية حكاية لا نراها من النظرة الأولى.";updateTextStats()};
 $("clearTextBtn").onclick=()=>{$("speechText").value="";updateTextStats()};
 $("playbackRate").onchange=()=>$("generatedPlayer").playbackRate=Number($("playbackRate").value);
 updateTextStats();
-$("ttsForm").onsubmit=async e=>{e.preventDefault();const btn=$("generateBtn"),rawText=$("speechText").value.trim(),text=applyPronunciationMap(cleanSomaliText(rawText)),engine=$("engine").value,title=$("audioTitle").value.trim()||text.slice(0,48)||"تسجيل صوتي";if(!text)return;btn.disabled=true;$("generatedPreview").classList.remove("show");try{let blob,provider,model=null;if(engine==="clone"){model=$("cloneChoice").value;if(!model)throw Error("اختر صوتاً مستنسخاً من مكتبتك.");blob=await cloneTTS(text,model,$("instruction").value.trim());provider="omnivoice"}else{const voice=engine==="muuse"?"so-SO-MuuseNeural":"so-SO-UbaxNeural";msg("generateStatus","جارٍ إنشاء الصوت عبر Microsoft Edge TTS…");blob=await edgeTTS(text,voice);provider="microsoft-edge:"+voice}msg("generateStatus","جارٍ حفظ الملف في مكتبة التسجيلات…");await storeAudio(blob,text,title,provider,model);const u=window.URL.createObjectURL(blob);$("generatedPlayer").src=u;$("generatedDownload").href=u;$("generatedDownload").download=safe(title)+(blob.type.includes("mpeg")?".mp3":".wav");$("generatedPreview").classList.add("show");msg("generateStatus","تم التوليد والحفظ في مكتبة التسجيلات.","good");await loadAudio()}catch(err){msg("generateStatus",err.message||"حدث خطأ أثناء التوليد.","error")}finally{btn.disabled=false}};
+$("ttsForm").onsubmit=async e=>{e.preventDefault();const btn=$("generateBtn"),rawText=$("speechText").value.trim(),text=applyPronunciationMap(cleanSomaliText(rawText)),engine=$("engine").value,title=$("audioTitle").value.trim()||text.slice(0,48)||"تسجيل صوتي";if(!text)return;btn.disabled=true;$("generatedPreview").classList.remove("show");try{let blob,provider,model=null;if(engine==="clone"){model=$("cloneChoice").value;if(!model)throw Error("اختر صوتاً مستنسخاً من مكتبتك.");blob=await cloneTTS(text,model,selectedInstruction(),selectedOmniLanguage(),Number($("speedControl").value));provider="omnivoice:"+selectedOmniLanguage()}else{const voice=$("voiceSelect").value,rate=Math.round((Number($("speedControl").value)-1)*100),pitch=Number($("pitchControl").value),volume=Number($("volumeControl").value)-100;msg("generateStatus","جارٍ إنشاء الصوت عبر Microsoft Neural · "+voice+"…");blob=await edgeTTS(text,voice,{rate,pitch,volume});provider="microsoft-edge:"+voice}msg("generateStatus","جارٍ حفظ الملف في مكتبة التسجيلات…");await storeAudio(blob,text,title,provider,model);const u=window.URL.createObjectURL(blob);$("generatedPlayer").src=u;$("generatedDownload").href=u;$("generatedDownload").download=safe(title)+(blob.type.includes("mpeg")?".mp3":".wav");$("generatedPreview").classList.add("show");msg("generateStatus","تم التوليد والحفظ في مكتبة التسجيلات.","good");await loadAudio()}catch(err){msg("generateStatus",err.message||"حدث خطأ أثناء التوليد.","error")}finally{btn.disabled=false}};
 $("voiceAvatar").onchange=()=>{const f=$("voiceAvatar").files[0];if(avatarUrl)window.URL.revokeObjectURL(avatarUrl);avatarUrl=f?window.URL.createObjectURL(f):null;$("avatarPreview").src=avatarUrl||"";$("avatarPreview").classList.toggle("show",!!avatarUrl)};
 $("voiceFile").onchange=()=>{recorded=null;const f=$("voiceFile").files[0];$("fileInfo").textContent=f?f.name+" · "+(f.size/1048576).toFixed(2)+" MB":"اختر ملفاً صوتياً."};
 $("recordStart").onclick=async()=>{try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});const mime=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(x=>MediaRecorder.isTypeSupported(x));recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);const parts=[];recorder.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};recorder.onstop=()=>{const b=new Blob(parts,{type:recorder.mimeType||"audio/webm"});recorded=new File([b],"browser-recording.webm",{type:b.type});if(recordUrl)window.URL.revokeObjectURL(recordUrl);recordUrl=window.URL.createObjectURL(b);$("recordPreview").src=recordUrl;$("recordPreview").hidden=false;$("recordStatus").textContent="تم التسجيل ("+(b.size/1048576).toFixed(2)+" MB). سيتم تحويله إلى WAV عند الحفظ.";$("voiceFile").value=""};recorder.start(500);$("recordStart").disabled=true;$("recordStop").disabled=false;$("recordStatus").textContent="جارٍ التسجيل…"}catch(e){msg("voiceStatus","تعذر تشغيل الميكروفون: "+e.message,"error")}};
