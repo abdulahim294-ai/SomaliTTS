@@ -4,7 +4,7 @@ const URL="https://eczhhuhwrxfuzfczycug.supabase.co",KEY="sb_publishable_NduGBJG
 const db=createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 let user,profiles=[],recorded=null,recorder=null,stream=null,recordUrl=null,avatarUrl=null;
 const msg=(id,t,k="")=>{const e=$(id);e.textContent=t;e.className="status show"+(k?" "+k:"")};
-const safe=s=>(s||"audio-file").normalize("NFKC").replace(/[^\\p{L}\\p{N}_-]+/gu,"-").replace(/^-+|-+$/g,"").slice(0,45)||"audio-file";
+const safe=s=>(s||"audio-file").normalize("NFKC").replace(/[^a-zA-Z0-9\u0600-\u06FF_-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,45)||"audio-file";
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function tab(t){document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id==="panel-"+t));if(t==="voices")loadVoices();if(t==="library")loadAudio()}
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
