@@ -43,7 +43,10 @@ function splitText(text: string, limit = 3000): string[] {
 async function synthesizeChunk(text: string, voice: string, lang: string, rate: number, pitch: number, volume: number): Promise<Uint8Array> {
   const tts = new EdgeTTS({
     voice,
-    lang,\n    rate: rate === 0 ? "default" : `${rate > 0 ? "+" : ""}${rate}%`,\n    pitch: pitch === 0 ? "default" : `${pitch > 0 ? "+" : ""}${pitch}Hz`,\n    volume: volume === 0 ? "default" : `${volume > 0 ? "+" : ""}${volume}%`,
+    lang,
+    rate: rate === 0 ? "default" : `${rate > 0 ? "+" : ""}${rate}%`,
+    pitch: pitch === 0 ? "default" : `${pitch > 0 ? "+" : ""}${pitch}Hz`,
+    volume: volume === 0 ? "default" : `${volume > 0 ? "+" : ""}${volume}%`,
     outputFormat: "audio-24khz-96kbitrate-mono-mp3",
     timeout: 60000,
   });
@@ -71,7 +74,11 @@ Deno.serve(async (req: Request) => {
   try {
     const body = await req.json();
     const text = typeof body.text === "string" ? body.text.trim() : "";
-    const voice = typeof body.voice === "string" ? body.voice : "";\n    const lang = allowedVoices[voice];\n    const rate = Math.max(-40, Math.min(40, Number(body.rate) || 0));\n    const pitch = Math.max(-20, Math.min(20, Number(body.pitch) || 0));\n    const volume = Math.max(-50, Math.min(20, Number(body.volume) || 0));
+    const voice = typeof body.voice === "string" ? body.voice : "";
+    const lang = allowedVoices[voice];
+    const rate = Math.max(-40, Math.min(40, Number(body.rate) || 0));
+    const pitch = Math.max(-20, Math.min(20, Number(body.pitch) || 0));
+    const volume = Math.max(-50, Math.min(20, Number(body.volume) || 0));
     if (!text || text.length > 12000) throw new Error("النص يجب ألا يتجاوز 12,000 حرف.");
     if (!lang) throw new Error("معرّف الصوت غير مسموح.");
 
