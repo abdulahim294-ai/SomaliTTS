@@ -110,14 +110,17 @@ function renderVoiceCatalog(){
 }
 async function previewVoiceCard(v,card,button){
  const audio=card.querySelector("audio"),status=card.querySelector(".voice-card-status");
- button.disabled=true;button.textContent="جارٍ إنشاء العينة…";status.textContent="نحوّل جملة قصيرة إلى صوت "+v.name+"…";
+ if(card.dataset.audioReady==="true"){
+  try{await audio.play();status.textContent="يتم تشغيل عينة "+v.name+"."}catch(e){status.textContent="العينة جاهزة؛ اضغط زر التشغيل في مشغل الصوت أسفل البطاقة."}
+  return;
+ }
+ button.disabled=true;button.textContent="جارٍ تجهيز العينة…";status.textContent="نحوّل جملة قصيرة إلى صوت "+v.name+"…";
  try{
   const sample=voiceDefaultSample(v);
   const blob=await edgeTTS(sample,v.id,{rate:0,pitch:0,volume:0});
   if(card.dataset.audioUrl)URL.revokeObjectURL(card.dataset.audioUrl);
-  const url=URL.createObjectURL(blob);card.dataset.audioUrl=url;audio.src=url;audio.hidden=false;audio.load();
-  status.textContent="العينة جاهزة. اضغط زر التشغيل داخل مشغل الصوت لسماع النطق.";
-  button.textContent="↻ إعادة إنشاء العينة";
+  const url=URL.createObjectURL(blob);card.dataset.audioUrl=url;audio.src=url;audio.hidden=false;audio.load();card.dataset.audioReady="true";
+  button.textContent="▶ تشغيل العينة";status.textContent="تم تجهيز العينة. اضغط الزر مرة أخرى لتشغيلها، أو استخدم مشغل الصوت.";
  }catch(e){status.textContent="تعذر إنشاء العينة: "+(e.message||e);button.textContent="حاول مرة أخرى"}
  finally{button.disabled=false}
 }
