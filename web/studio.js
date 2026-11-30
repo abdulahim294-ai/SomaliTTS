@@ -108,12 +108,12 @@ function renderTrack(track, laneWidth, pxPerSec) {
  const buttons=createElement("div","track-buttons");
  const mute=createElement("button","mini-button"+(track.muted?" active":""),"M");
  mute.title="كتم المسار";mute.setAttribute("aria-label","كتم "+track.name);
- mute.onclick=()=>{track.muted=!track.muted;render();};
+ mute.onclick=()=>{const wasPlaying=state.playing;if(wasPlaying)stopPlayback(false);track.muted=!track.muted;render();if(wasPlaying)startPlayback();};
  const solo=createElement("button","mini-button"+(track.solo?" active":""),"S");
  solo.title="عزل المسار";solo.setAttribute("aria-label","عزل "+track.name);
- solo.onclick=()=>{track.solo=!track.solo;render();};
+ solo.onclick=()=>{const wasPlaying=state.playing;if(wasPlaying)stopPlayback(false);track.solo=!track.solo;render();if(wasPlaying)startPlayback();};
  const remove=createElement("button","mini-button danger","حذف");
- remove.title="حذف المسار";remove.onclick=()=>{if(confirm("حذف المسار «"+track.name+"» من المشروع؟")){stopPlayback(true);state.tracks=state.tracks.filter(t=>t.id!==track.id);render();}};
+ remove.title="حذف المسار";remove.onclick=()=>{if(confirm("حذف المسار «"+track.name+"» من المشروع؟")){stopPlayback(false);state.tracks=state.tracks.filter(t=>t.id!==track.id);render();}};
  buttons.append(mute,solo,remove);
  const sliders=createElement("div","track-sliders");
  const gain=makeSliderLabel("المستوى",Math.round(track.gain*100)+"%");
@@ -203,6 +203,7 @@ function syncLiveMix() {
   chain.low.gain.setTargetAtTime(Number($("eqLow").value),state.audioContext.currentTime,.02);
   chain.mid.gain.setTargetAtTime(Number($("eqMid").value),state.audioContext.currentTime,.02);
   chain.high.gain.setTargetAtTime(Number($("eqHigh").value),state.audioContext.currentTime,.02);
+  const amount=Number($("compressor").value);chain.comp.threshold.setTargetAtTime(amount===0?0:-24,state.audioContext.currentTime,.02);chain.comp.knee.setTargetAtTime(amount===0?0:10,state.audioContext.currentTime,.02);chain.comp.ratio.setTargetAtTime(amount===0?1:1+amount/3,state.audioContext.currentTime,.02);
  }
  if(state.masterNode)state.masterNode.gain.setTargetAtTime(Number($("masterGain").value)/100,state.audioContext.currentTime,.02);
 }
@@ -405,6 +406,7 @@ function setUpEvents() {
  $("zoomControl").oninput=()=>{state.zoom=Number($("zoomControl").value);render();};
  ["masterGain","eqLow","eqMid","eqHigh","compressor"].forEach(id=>$(id).addEventListener("input",syncMixLabels));
  $("timelineRuler").addEventListener("click",e=>{
+  if(state.playing)stopPlayback(false);
   const rect=$("timelineRuler").getBoundingClientRect(),x=e.clientX-rect.left+ $("timelineScroll").scrollLeft-218;
   state.playhead=clamp(x/state.zoom,0,projectDuration());render();
  });
