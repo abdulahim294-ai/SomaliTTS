@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080f1b">
+<meta name="description" content="SomaliTTS Audio Workstation — تحرير وخلط وتصدير الصوت">
+<title>SomaliTTS — Audio Workstation</title>
+<link rel="stylesheet" href="/studio.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/" aria-label="SomaliTTS الرئيسية"><span class="brand-mark">S</span><span>Somali<span class="brand-accent">TTS</span></span></a>
+  <div class="topbar-center"><span class="live-dot"></span><span>استوديو صوت محلي</span><span class="topbar-divider"></span><span id="projectStatus">مشروع جديد</span></div>
+  <div class="topbar-actions">
+    <a class="top-link" href="/" title="العودة إلى التوليد والمكتبات">التوليد والمكتبات ↗</a>
+    <button class="top-button" id="saveProjectBtn">حفظ المشروع</button>
+  </div>
+</header>
+
+<main class="studio-shell">
+  <section class="workspace-heading">
+    <div>
+      <div class="eyebrow">AUDIO WORKSTATION <span>•</span> MULTI-TRACK EDITOR</div>
+      <h1>مساحة العمل الصوتية</h1>
+      <p>استورد التسجيلات، رتّب المقاطع على المسارات، عالج الصوت، ثم صدّر المزيج النهائي بصيغة WAV.</p>
+    </div>
+    <div class="project-name-wrap">
+      <label for="projectName">اسم المشروع</label>
+      <input id="projectName" type="text" maxlength="80" value="مشروع صوتي جديد">
+    </div>
+  </section>
+
+  <section class="transport-panel" aria-label="أدوات التشغيل">
+    <div class="transport-buttons">
+      <button class="icon-button" id="toStartBtn" title="العودة للبداية" aria-label="العودة للبداية">|◀</button>
+      <button class="play-button" id="playToggle" title="تشغيل" aria-label="تشغيل">▶</button>
+      <button class="icon-button" id="stopBtn" title="إيقاف" aria-label="إيقاف">■</button>
+      <button class="icon-button" id="splitBtn" title="تقسيم المقطع عند مؤشر التشغيل" aria-label="تقسيم المقطع">✂</button>
+    </div>
+    <div class="time-panel">
+      <span class="time-caption">PLAYHEAD</span>
+      <strong id="timeReadout">00:00.00</strong>
+      <span class="time-separator">/</span>
+      <span id="durationReadout">00:00.00</span>
+    </div>
+    <div class="transport-right">
+      <label class="zoom-control" for="zoomControl"><span>تكبير الخط الزمني</span><input id="zoomControl" type="range" min="35" max="150" step="5" value="70"></label>
+      <button class="text-button" id="newProjectBtn">مشروع جديد</button>
+    </div>
+  </section>
+
+  <section class="import-strip">
+    <div class="import-copy">
+      <span class="import-icon">＋</span>
+      <div><strong>أضف مادة صوتية إلى الجلسة</strong><small>WAV · MP3 · M4A · AAC · OGG · WEBM — حسب دعم المتصفح</small></div>
+    </div>
+    <div class="import-actions">
+      <input id="audioFiles" type="file" accept="audio/*" multiple hidden>
+      <button class="action-button primary" id="importFilesBtn">استيراد ملفات صوتية</button>
+      <button class="action-button" id="recordBtn">● تسجيل من الميكروفون</button>
+      <button class="action-button" id="openGeneratorBtn">فتح مولّد الصوت ↗</button>
+    </div>
+    <div class="record-indicator" id="recordIndicator" hidden><span></span> جارٍ التسجيل <button id="stopRecordBtn">إيقاف وحفظ التسجيل</button></div>
+  </section>
+
+  <section class="editor-card">
+    <div class="editor-toolbar">
+      <div><strong>Timeline</strong><span class="toolbar-subtitle">المسارات والمقاطع</span></div>
+      <div class="editor-legend"><span><i class="legend-audio"></i> صوت</span><span><i class="legend-playhead"></i> مؤشر التشغيل</span></div>
+      <div class="track-total"><b id="trackCount">0</b> مسارات</div>
+    </div>
+    <div class="timeline-scroll" id="timelineScroll">
+      <div class="timeline-content" id="timelineContent">
+        <div class="ruler" id="timelineRuler"></div>
+        <div class="tracks-container" id="tracksContainer">
+          <div class="empty-timeline" id="emptyTimeline">
+            <div class="empty-wave">▂▅▃▇▅▂▆</div>
+            <strong>المساحة جاهزة للعمل</strong>
+            <span>استورد ملفاً صوتياً أو سجّل من الميكروفون لبدء أول مسار.</span>
+          </div>
+        </div>
+        <div class="playhead" id="playhead"><span></span></div>
+      </div>
+    </div>
+    <div class="timeline-foot"><span>اسحب شريط التمرير أفقياً لرؤية بقية المشروع</span><span id="timelineHint">لا توجد مقاطع بعد</span></div>
+  </section>
+
+  <section class="mixer-card">
+    <div class="section-title"><div><span class="section-kicker">MASTER BUS</span><h2>المعالجة والمكساج</h2><p>تُطبّق هذه المعالجة على المزيج أثناء التشغيل والتصدير.</p></div><button class="reset-button" id="resetMixBtn">إعادة ضبط</button></div>
+    <div class="mixer-grid">
+      <div class="mix-control"><div class="mix-label"><label for="masterGain">مستوى الماستر</label><output id="masterGainValue">100%</output></div><input id="masterGain" type="range" min="0" max="150" value="100"></div>
+      <div class="mix-control"><div class="mix-label"><label for="eqLow">الترددات المنخفضة</label><output id="eqLowValue">0 dB</output></div><input id="eqLow" type="range" min="-12" max="12" value="0"></div>
+      <div class="mix-control"><div class="mix-label"><label for="eqMid">وضوح الصوت</label><output id="eqMidValue">0 dB</output></div><input id="eqMid" type="range" min="-12" max="12" value="0"></div>
+      <div class="mix-control"><div class="mix-label"><label for="eqHigh">الترددات العالية</label><output id="eqHighValue">0 dB</output></div><input id="eqHigh" type="range" min="-12" max="12" value="0"></div>
+      <div class="mix-control"><div class="mix-label"><label for="compressor">ضغط الديناميكية</label><output id="compressorValue">خفيف</output></div><input id="compressor" type="range" min="0" max="24" value="6"><small>كلما زادت القيمة قلّ تفاوت شدة الصوت.</small></div>
+    </div>
+    <div class="processing-note"><span>ⓘ</span><p>المعالجة تشمل EQ ثلاثي النطاق وضاغطاً ديناميكياً وتحكماً في مستوى كل مسار. هذه الأدوات لا تدّعي إزالة الضوضاء أو فصل الأصوات آلياً.</p></div>
+  </section>
+
+  <section class="export-card">
+    <div class="export-copy"><span class="export-icon">⇩</span><div><strong>تصدير المزيج النهائي</strong><small>WAV PCM ‏16-bit · 44.1 kHz · مناسب للمونتاج لاحقاً</small></div></div>
+    <div class="export-actions"><label class="stereo-option"><input id="stereoExport" type="checkbox"> تصدير ستيريو</label><button class="action-button primary export-button" id="exportBtn">تصدير WAV</button></div>
+    <div class="export-status" id="exportStatus" role="status">أضف مقطعاً واحداً على الأقل لتفعيل التصدير.</div>
+  </section>
+
+  <section class="workflow-note">
+    <strong>سير العمل المقترح</strong>
+    <p>أنشئ التعليق الصوتي من صفحة التوليد، نزّل الملف، ثم استورده هنا. يمكنك إضافة الموسيقى والمؤثرات كمسارات مستقلة، ضبط مستوياتها، تقسيم المقاطع، وموازنة الصوت قبل التصدير.</p>
+  </section>
+  <footer class="studio-footer">SomaliTTS Workstation · تتم معالجة الملفات محلياً في المتصفح ولا تُرفع تسجيلاتك إلى خادم هذا المحرر.</footer>
+</main>
+<script src="/studio.js" defer></script>
+</body>
+</html>
