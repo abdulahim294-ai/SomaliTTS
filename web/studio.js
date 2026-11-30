@@ -126,7 +126,7 @@ function renderTrack(track, laneWidth, pxPerSec) {
  pan.wrap.append(panInput);
  sliders.append(gain.wrap,pan.wrap);
  meta.append(name,buttons,sliders);
- const lane=createElement("div","track-lane");lane.style.width=laneWidth+"px";lane.style.setProperty("--beat-width",Math.max(35,pxPerSec*5)+"px");
+ const lane=createElement("div","track-lane");lane.style.width=laneWidth+"px";lane.style.height=(116+track.clips.length*42)+"px";lane.style.setProperty("--beat-width",Math.max(35,pxPerSec*5)+"px");
  for(const clip of track.clips) {
   const clipDuration=Math.max(.01,clip.out-clip.in);
   const block=createElement("div","clip-block");
@@ -137,7 +137,7 @@ function renderTrack(track, laneWidth, pxPerSec) {
   const pos=createElement("span","clip-position",formatTime(clip.start));
   block.append(title,canvas,pos);lane.append(block);
   requestAnimationFrame(()=>drawWaveform(canvas,track.buffer,clip.in,clip.out));
-  const edit=createElement("div","clip-edit");
+  const edit=createElement("div","clip-edit");const clipIndex=track.clips.indexOf(clip);
   const fields=[["بداية المقطع","start",clip.start,0,99999],["قص البداية","in",clip.in,0,track.buffer.duration],["قص النهاية","out",clip.out,0,track.buffer.duration]];
   for(const [label,key,value,min,max] of fields) {
    const field=createElement("label","",label);
@@ -153,9 +153,9 @@ function renderTrack(track, laneWidth, pxPerSec) {
    field.append(input);edit.append(field);
   }
   const removeClip=createElement("button","clip-remove","حذف المقطع");
-  removeClip.onclick=()=>{track.clips=track.clips.filter(c=>c.id!==clip.id);if(!track.clips.length)state.tracks=state.tracks.filter(t=>t.id!==track.id);render();};
+  removeClip.onclick=()=>{stopPlayback(false);track.clips=track.clips.filter(c=>c.id!==clip.id);if(!track.clips.length)state.tracks=state.tracks.filter(t=>t.id!==track.id);render();};
   edit.append(removeClip);
-  const clipWrap=createElement("div","clip-edit-wrap");clipWrap.append(edit);lane.append(clipWrap);
+  const clipWrap=createElement("div","clip-edit-wrap");clipWrap.style.top=(108+clipIndex*42)+"px";clipWrap.append(edit);lane.append(clipWrap);
  }
  row.append(meta,lane);
  return row;
