@@ -42,10 +42,8 @@ const VOICE_CATALOG=[
  {lang:"ko-KR",name:"الكورية",voices:[["ko-KR-InJoonNeural","InJoon · رجالي"],["ko-KR-SunHiNeural","SunHi · نسائي"]]},
  {lang:"zh-CN",name:"الصينية المبسطة",voices:[["zh-CN-YunxiNeural","Yunxi · رجالي"],["zh-CN-XiaoxiaoNeural","Xiaoxiao · نسائي"]]},
  {lang:"am-ET",name:"الأمهرية",voices:[["am-ET-AmehaNeural","Ameha · رجالي"],["am-ET-MekdesNeural","Mekdes · نسائي"]]}
-];
-const OMNI_LANGUAGES=[
- ["so","Somali"],["arb","Standard Arabic"],["arz","Egyptian Arabic"],["afb","Gulf Arabic"],["ars","Najdi Arabic"],["acw","Hijazi Arabic"],["apc","Levantine Arabic"],["ary","Moroccan Arabic"],["apd","Sudanese Arabic"],["aeb","Tunisian Arabic"],["arq","Algerian Arabic"],["ayl","Libyan Arabic"],["acm","Mesopotamian Arabic"],["acx","Omani Arabic"],["aec","Saidi Arabic"],["shu","Chadian Arabic"],["avl","Eastern Egyptian Bedawi Arabic"],["en","English"],["sw","Swahili"],["fr","French"],["tr","Turkish"],["hi","Hindi"],["ur","Urdu"],["id","Indonesian"],["es","Spanish"],["de","German"],["pt","Portuguese"],["ja","Japanese"],["ko","Korean"],["zh","Chinese"],["am","Amharic"],["fa","Persian"],["bn","Bengali"],["ha","Hausa"],["yo","Yoruba"],["wo","Wolof"],["ig","Igbo"],["ru","Russian"],["it","Italian"],["nl","Dutch"],["pl","Polish"],["vi","Vietnamese"],["th","Thai"],["he","Hebrew"],["ps","Pashto"]
-];
+].filter(v=>v.lang==="so"||v.lang.startsWith("ar-")||v.lang.startsWith("en-"));
+const OMNI_LANGUAGES=[["so","Somali"],["arb","Standard Arabic"],["en","English"]];
 const PERFORMANCE={
  neutral:{speed:1,pitch:0,volume:100,instruct:""},
  calm:{speed:.9,pitch:-3,volume:92,instruct:"Speak calmly, gently, and clearly, with measured pacing."},
@@ -59,13 +57,22 @@ const PERFORMANCE={
 };
 function populateLanguages(){
  const l=$("languageSelect");l.replaceChildren();
- for(const v of VOICE_CATALOG){const o=document.createElement("option");o.value=v.lang;o.textContent=v.name;l.append(o)}const allArabic=document.createElement("option");allArabic.value="ar-all";allArabic.textContent="العربية — جميع اللهجات (كل الأصوات)";l.insertBefore(allArabic,l.children[1]||null);
- try{l.value=localStorage.getItem("somalitts_language")||"so"}catch{}
- if(!l.value)l.value="so";
+ for(const [value,label] of [["so","الصومالية"],["ar-all","العربية — جميع اللهجات"],["en-all","الإنجليزية — الأمريكية والبريطانية"]])l.append(new Option(label,value));
+ try{const saved=localStorage.getItem("somalitts_language");if(saved==="so"||saved==="ar-all"||saved==="en-all")l.value=saved;else if(saved?.startsWith("ar-"))l.value="ar-all";else if(saved?.startsWith("en-"))l.value="en-all"}catch{}
  populateVoices();
 }
 function populateVoices(){
- const lang=$("languageSelect").value,v=$("voiceSelect");v.replaceChildren();let choices=[];if(lang==="ar-all"){choices=VOICE_CATALOG.filter(x=>x.lang.startsWith("ar-")).flatMap(item=>item.voices.map(([id,label],i)=>({id,label:item.name+" · "+label+" · "+(i===0?"ذكر":"أنثى")})));}else{const item=VOICE_CATALOG.find(x=>x.lang===lang)||VOICE_CATALOG[0];choices=item.voices.map(([id,label])=>({id,label}));}for(const choice of choices){const o=document.createElement("option");o.value=choice.id;o.textContent=choice.label;v.append(o)}try{const saved=localStorage.getItem("somalitts_voice_"+lang);if(saved)v.value=saved;}catch{}if(!v.value)v.selectedIndex=0;
+ const lang=$("languageSelect").value,v=$("voiceSelect");v.replaceChildren();let choices=[];
+ if(lang==="ar-all"||lang==="en-all"){
+  const prefix=lang==="ar-all"?"ar-":"en-";
+  choices=VOICE_CATALOG.filter(x=>x.lang.startsWith(prefix)).flatMap(item=>item.voices.map(([id,label])=>({id,label:item.name+" · "+label})));
+ }else{
+  const item=VOICE_CATALOG.find(x=>x.lang==="so")||VOICE_CATALOG[0];
+  choices=item.voices.map(([id,label])=>({id,label}));
+ }
+ for(const choice of choices){const o=document.createElement("option");o.value=choice.id;o.textContent=choice.label;v.append(o)}
+ try{const saved=localStorage.getItem("somalitts_voice_"+lang);if(saved)v.value=saved;}catch{}
+ if(!v.value)v.selectedIndex=0;
 }
 
 const VOICE_COUNTRIES={"so":"الصومال","ar-EG":"مصر","ar-SA":"السعودية","ar-AE":"الإمارات","ar-JO":"الأردن","ar-LB":"لبنان","ar-IQ":"العراق","ar-KW":"الكويت","ar-MA":"المغرب","ar-TN":"تونس","ar-YE":"اليمن","ar-LY":"ليبيا","ar-SY":"سوريا","ar-DZ":"الجزائر","ar-BH":"البحرين","ar-OM":"عُمان","ar-QA":"قطر","en-US":"الولايات المتحدة","en-GB":"المملكة المتحدة","sw-KE":"كينيا","fr-FR":"فرنسا","tr-TR":"تركيا","hi-IN":"الهند","ur-PK":"باكستان","id-ID":"إندونيسيا","es-ES":"إسبانيا","de-DE":"ألمانيا","pt-BR":"البرازيل","ja-JP":"اليابان","ko-KR":"كوريا الجنوبية","zh-CN":"الصين","am-ET":"إثيوبيا"};
@@ -81,7 +88,7 @@ function renderVoiceCatalog(){
  const q=$("voiceSearch").value.trim().toLowerCase(),gender=$("voiceGenderFilter").value,base=$("voiceBaseLanguage").value,locale=$("voiceLangFilter").value,favs=getVoiceFavorites();
  const all=allVoiceItems();
  const filtered=all.filter(v=>{
-  const baseOk=base==="all"||(base==="ar"&&v.locale.startsWith("ar-"))||(base==="so"&&v.locale==="so")||(base==="en"&&v.locale.startsWith("en-"))||(base==="other"&&!v.locale.startsWith("ar-")&&v.locale!=="so"&&!v.locale.startsWith("en-"));
+  const baseOk=base==="all"||(base==="ar"&&v.locale.startsWith("ar-"))||(base==="so"&&v.locale==="so")||(base==="en"&&v.locale.startsWith("en-"));
   return baseOk&&(gender==="all"||v.gender===gender)&&(locale==="all"||v.locale===locale)&&(!q||[v.name,v.country,v.language,v.id].join(" ").toLowerCase().includes(q));
  });
  root.replaceChildren();
@@ -124,10 +131,10 @@ async function previewVoiceCard(v,card,button){
  }catch(e){status.textContent="تعذر إنشاء العينة: "+(e.message||e);button.textContent="حاول مرة أخرى"}
  finally{button.disabled=false}
 }
-function chooseVoice(v){$("engine").value="edge";$("engine").dispatchEvent(new Event("change"));$("languageSelect").value=v.locale;populateVoices();$("voiceSelect").value=v.id;try{localStorage.setItem("somalitts_language",v.locale);localStorage.setItem("somalitts_voice_"+v.locale,v.id)}catch{}setActiveVoice(v);tab("generate");$("voicePreviewStatus").textContent="تم اختيار "+v.name+" · "+v.country}
+function chooseVoice(v){$("engine").value="edge";$("engine").dispatchEvent(new Event("change"));const base=v.locale==="so"?"so":v.locale.startsWith("ar-")?"ar-all":"en-all";$("languageSelect").value=base;populateVoices();$("voiceSelect").value=v.id;try{localStorage.setItem("somalitts_language",base);localStorage.setItem("somalitts_voice_"+base,v.id)}catch{}setActiveVoice(v);tab("generate");$("voicePreviewStatus").textContent="تم اختيار "+v.name+" · "+v.country}
 function toggleVoiceFavorite(v){let a=getVoiceFavorites();a=a.includes(v.id)?a.filter(x=>x!==v.id):[...a,v.id];try{localStorage.setItem("somalitts_voice_favorites",JSON.stringify(a))}catch{}if(activeVoice?.id===v.id)$("voiceFavoriteBtn").textContent=a.includes(v.id)?"★ في المفضلة":"☆ أضف للمفضلة";renderVoiceCatalog()}
 async function previewSelectedVoice(){if(!activeVoice)return;const btn=$("voicePreviewBtn"),text=$("voicePreviewText").value.trim()||voiceDefaultSample(activeVoice);if(text.length>450){$("voicePreviewStatus").textContent="للمعاينة استخدم 450 حرفاً أو أقل.";return}btn.disabled=true;$("voicePreviewStatus").textContent="جارٍ إنشاء معاينة قصيرة…";try{const blob=await edgeTTS(text,activeVoice.id,{rate:0,pitch:0,volume:0});if(previewBlobUrl)URL.revokeObjectURL(previewBlobUrl);previewBlobUrl=URL.createObjectURL(blob);const player=$("voicePreviewPlayer");player.src=previewBlobUrl;player.load();$("voicePreviewStatus").textContent="المعاينة جاهزة. اضغط زر التشغيل داخل مشغل الصوت. لم يتم حفظها."}catch(e){$("voicePreviewStatus").textContent="تعذر إنشاء المعاينة: "+(e.message||e)}finally{btn.disabled=false}}
-function initVoiceExplorer(){const lang=$("voiceLangFilter");for(const item of VOICE_CATALOG){const o=document.createElement("option");o.value=item.lang;o.textContent=item.name;lang.append(o)}$("voiceBaseLanguage").onchange=()=>{const base=$("voiceBaseLanguage").value;lang.replaceChildren(new Option("كل اللهجات والبلدان","all"));for(const item of VOICE_CATALOG){const ok=base==="all"||(base==="ar"&&item.lang.startsWith("ar-"))||(base==="so"&&item.lang==="so")||(base==="en"&&item.lang.startsWith("en-"))||(base==="other"&&!item.lang.startsWith("ar-")&&item.lang!=="so"&&!item.lang.startsWith("en-"));if(ok)lang.append(new Option(item.name,item.lang))}renderVoiceCatalog()};$("voiceSearch").oninput=renderVoiceCatalog;$("voiceGenderFilter").onchange=renderVoiceCatalog;$("voiceLangFilter").onchange=renderVoiceCatalog;$("voicePreviewBtn").onclick=previewSelectedVoice;$("voiceUseBtn").onclick=()=>activeVoice&&chooseVoice(activeVoice);$("voiceFavoriteBtn").onclick=()=>activeVoice&&toggleVoiceFavorite(activeVoice);$("languageSelect").addEventListener("change",()=>{const id=$("voiceSelect").value,item=VOICE_CATALOG.find(x=>x.voices.some(v=>v[0]===id));if(item){const index=item.voices.findIndex(x=>x[0]===id);setActiveVoice(voiceInfo(item,id,index))}});$("voiceSelect").addEventListener("change",()=>{const id=$("voiceSelect").value,item=VOICE_CATALOG.find(x=>x.voices.some(v=>v[0]===id));if(item){const index=item.voices.findIndex(x=>x[0]===id);setActiveVoice(voiceInfo(item,id,index))}});renderVoiceCatalog();const item=VOICE_CATALOG[0];setActiveVoice(voiceInfo(item,item.voices[0][0],0))}
+function initVoiceExplorer(){const lang=$("voiceLangFilter");for(const item of VOICE_CATALOG){const o=document.createElement("option");o.value=item.lang;o.textContent=item.name;lang.append(o)}$("voiceBaseLanguage").onchange=()=>{const base=$("voiceBaseLanguage").value;lang.replaceChildren(new Option("كل اللهجات والبلدان","all"));for(const item of VOICE_CATALOG){const ok=base==="all"||(base==="ar"&&item.lang.startsWith("ar-"))||(base==="so"&&item.lang==="so")||(base==="en"&&item.lang.startsWith("en-"));if(ok)lang.append(new Option(item.name,item.lang))}renderVoiceCatalog()};$("voiceSearch").oninput=renderVoiceCatalog;$("voiceGenderFilter").onchange=renderVoiceCatalog;$("voiceLangFilter").onchange=renderVoiceCatalog;$("voicePreviewBtn").onclick=previewSelectedVoice;$("voiceUseBtn").onclick=()=>activeVoice&&chooseVoice(activeVoice);$("voiceFavoriteBtn").onclick=()=>activeVoice&&toggleVoiceFavorite(activeVoice);$("languageSelect").addEventListener("change",()=>{const id=$("voiceSelect").value,item=VOICE_CATALOG.find(x=>x.voices.some(v=>v[0]===id));if(item){const index=item.voices.findIndex(x=>x[0]===id);setActiveVoice(voiceInfo(item,id,index))}});$("voiceSelect").addEventListener("change",()=>{const id=$("voiceSelect").value,item=VOICE_CATALOG.find(x=>x.voices.some(v=>v[0]===id));if(item){const index=item.voices.findIndex(x=>x[0]===id);setActiveVoice(voiceInfo(item,id,index))}});renderVoiceCatalog();const item=VOICE_CATALOG[0];setActiveVoice(voiceInfo(item,item.voices[0][0],0))}
 
 async function previewGeneratorVoice(){const id=$("voiceSelect").value,item=VOICE_CATALOG.find(x=>x.voices.some(v=>v[0]===id));if(!item||!id)return;const sample=VOICE_SAMPLES[item.lang]||(item.lang.startsWith("ar-")?"مرحباً بكم. هذه معاينة قصيرة للصوت العربي المختار.":"Welcome. This is a short preview of the selected voice.");const btn=$("generatorVoicePreviewBtn"),status=$("generatorVoicePreviewStatus");btn.disabled=true;status.textContent="جارٍ إنشاء معاينة للصوت…";try{const blob=await edgeTTS(sample,id,{rate:0,pitch:0,volume:0});const player=$("generatorVoicePreviewPlayer");if(player.dataset.objectUrl)URL.revokeObjectURL(player.dataset.objectUrl);const url=URL.createObjectURL(blob);player.dataset.objectUrl=url;player.src=url;player.load();await player.play();status.textContent="استمع إلى العينة، ثم غيّر الصوت إن أردت. لم يتم حفظ أي تسجيل."}catch(e){status.textContent="تعذر تشغيل المعاينة: "+(e.message||e)}finally{btn.disabled=false}}
 $("generatorVoicePreviewBtn").onclick=previewGeneratorVoice;
