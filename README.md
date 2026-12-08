@@ -41,3 +41,17 @@ Connect this GitHub repository to the existing Netlify site and use the reposito
 ## Privacy
 
 Only upload your own voice or a recording you have permission to use. Reference recordings and generated files are stored in private Supabase buckets, but the reference sample is also transmitted to Hugging Face for voice generation.
+
+## Egyptian Arabic TTS — VoiceTut Hassan
+
+SomaliTTS can optionally generate Egyptian Arabic with the single built-in **Hassan** voice through `POST /api/v1/egyptian-tts`.
+
+- The browser sends the text and speed to the SomaliTTS FastAPI service.
+- FastAPI forwards generation requests to the public Hugging Face Space `ahmedffffff/VoiceTut-TTS` using `gradio_client`.
+- VoiceTut runs remotely on Hugging Face ZeroGPU; the 2.47 GB model is **not** installed or loaded on the Render web service.
+- FastAPI converts the returned WAV to the project's normalized MP3 format using the existing FFmpeg audio pipeline.
+- The endpoint accepts form fields `text` and `speed` and limits each request to 12,000 characters. Long text is split into sentence-aware chunks by the adapter.
+- Set `VOICETUT_SPACE_ID` only if you need to switch to another compatible VoiceTut Gradio Space. The default is `ahmedffffff/VoiceTut-TTS`.
+- If the UI is hosted separately on Cloudflare Pages, set the `somalitts-api-base` meta tag in `web/index.html` to the public FastAPI service URL. The default empty value uses the same origin.
+
+The Hugging Face Space is community-hosted and may queue, pause, or change availability. This is not a guaranteed unlimited API or an SLA-backed service. The original model is Apache-2.0; the Space operator controls the availability of the hosted inference instance.

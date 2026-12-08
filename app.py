@@ -23,6 +23,7 @@ from audio_pipeline import (
 )
 from providers import EdgeTTSProvider, ProviderRegistry
 from web_middleware import RequestBodyLimitMiddleware
+from voicetut_provider import VoiceTutError, generate_hassan_wav
 
 
 # ============================================================
@@ -412,6 +413,15 @@ def capabilities():
         "providers": [
             provider.capabilities()
             for provider in provider_registry.providers
+        ] + [
+            {
+                "id": "voicetut-hassan",
+                "name": "VoiceTut-TTS",
+                "language": "Egyptian Arabic",
+                "voice": "Hassan",
+                "mode": "hosted-gradio-space",
+                "free_tier": "community ZeroGPU Space; subject to queue and availability",
+            }
         ],
         "audio_processing": {
             "enabled": True,
@@ -605,6 +615,98 @@ async def clone_voice(
         headers={
             "Content-Disposition": 'attachment; filename="somalitts-cloned-voice.wav"',
             "X-OmniVoice-Status": provider_status[:100],
+        },
+    )
+
+
+# ============================================================
+# EGYPTIAN ARABIC TTS — VOICETUT / HASSAN
+# ============================================================
+
+@app.post("/api/v1/egyptian-tts")
+async def egyptian_tts(
+    request: Request,
+    text: str = Form(...),
+    speed: float = Form(0.95),
+):
+    """Generate Egyptian Arabic with VoiceTut's Hassan voice and return MP3."""
+
+    text = text.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="اكتب النص المصري أولاً")
+    if len(text) > 12000:
+        raise HTTPException(
+            status_code=413,
+            detail="النص طويل جداً؛ الحد الأقصى لصوت حسن هو 12,000 حرف",
+        )
+
+    retry_after = _rate_limiter.check(_client_key(request))
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="تم تجاوز حد الطلبات مؤقتاً؛ حاول لاحقاً",
+            headers={"Retry-After": str(max(1, int(retry_after + 0.999)))},
+        )
+
+    acquired = False
+    try:
+        try:
+            await asyncio.wait_for(
+                _synthesis_semaphore.acquire(),
+                timeout=CONCURRENCY_WAIT_SECONDS,
+            )
+            acquired = True
+        except asyncio.TimeoutError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="خدمة الصوت مشغولة حالياً؛ حاول بعد قليل",
+                headers={"Retry-After": "5"},
+            ) from exc
+
+        wav_audio = await asyncio.wait_for(
+            asyncio.to_thread(generate_hassan_wav, text, speed),
+            timeout=900,
+        )
+        mp3_audio = await audio_pipeline.process(wav_audio)
+        if not mp3_audio:
+            raise AudioProcessingError("VoiceTut MP3 output is empty")
+
+    except HTTPException:
+        raise
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(
+            status_code=504,
+            detail="استغرق توليد الصوت وقتاً أطول من المسموح؛ جرّب نصاً أقصر",
+        ) from exc
+    except VoiceTutError as exc:
+        logger.warning("VoiceTut request failed: %s", str(exc)[:300])
+        raise HTTPException(
+            status_code=503,
+            detail="محرك VoiceTut غير متاح أو مزدحم حالياً؛ حاول مرة أخرى لاحقاً",
+        ) from exc
+    except AudioProcessingError as exc:
+        logger.exception("VoiceTut audio conversion failed")
+        raise HTTPException(
+            status_code=502,
+            detail="تم توليد الصوت لكن تعذر تحويله إلى MP3",
+        ) from exc
+    except Exception as exc:
+        logger.exception("VoiceTut inference request failed")
+        raise HTTPException(
+            status_code=502,
+            detail="تعذر الاتصال بمحرك VoiceTut؛ قد تكون مساحة Hugging Face متوقفة أو في طابور الانتظار",
+        ) from exc
+    finally:
+        if acquired:
+            _synthesis_semaphore.release()
+
+    return Response(
+        content=mp3_audio,
+        media_type="audio/mpeg",
+        headers={
+            "Content-Disposition": 'attachment; filename="somalitts-hassan-egyptian.mp3"',
+            "X-TTS-Provider": "VoiceTut-TTS",
+            "X-TTS-Voice": "Hassan",
         },
     )
 
