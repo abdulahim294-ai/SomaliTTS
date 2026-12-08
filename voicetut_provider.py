@@ -152,7 +152,7 @@ def generate_hassan_wav(text: str, speed: float = 0.95) -> bytes:
     # An authenticated Hugging Face account receives its own ZeroGPU quota.
     # Keep this token in Render environment variables only; never in browser code.
     hf_token = os.getenv("HF_TOKEN", "").strip() or None
-    client = Client(space_id, hf_token=hf_token, verbose=False)
+    client = Client(space_id, token=hf_token, verbose=False)
     wav_chunks: list[bytes] = []
 
     for part in _split_text(text):
