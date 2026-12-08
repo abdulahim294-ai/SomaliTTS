@@ -149,22 +149,42 @@ def generate_hassan_wav(text: str, speed: float = 0.95) -> bytes:
         raise VoiceTutError("VOICETUT_SPACE_ID is not configured")
 
     speed = min(max(float(speed), 0.5), 2.0)
-    client = Client(space_id, verbose=False)
+    # An authenticated Hugging Face account receives its own ZeroGPU quota.
+    # Keep this token in Render environment variables only; never in browser code.
+    hf_token = os.getenv("HF_TOKEN", "").strip() or None
+    client = Client(space_id, hf_token=hf_token, verbose=False)
     wav_chunks: list[bytes] = []
 
     for part in _split_text(text):
         # The Space's Gradio callback is named run_b_oneshot. Its first output
         # is a Gradio Audio(type='numpy') tuple: (sample_rate, waveform).
-        result = client.predict(
-            DEFAULT_SPEAKER,
-            part,
-            DEFAULT_LANGUAGE,
-            32,
-            2.5,
-            speed,
-            True,
-            api_name="/run_b_oneshot",
-        )
+        try:
+            result = client.predict(
+                DEFAULT_SPEAKER,
+                part,
+                DEFAULT_LANGUAGE,
+                32,
+                2.5,
+                speed,
+                True,
+                api_name="/run_b_oneshot",
+            )
+        except Exception as exc:
+            message = str(exc)
+            if "ZeroGPU quota" in message or "quota" in message.lower():
+                if not hf_token:
+                    raise VoiceTutError(
+                        "انتهت حصة Hugging Face ZeroGPU المجانية لهذه الجلسة. "
+                        "لإكمال توليد النصوص الطويلة، أضف HF_TOKEN من حساب Hugging Face "
+                        "إلى Environment في Render، ثم أعد المحاولة بعد إعادة النشر."
+                    ) from exc
+                raise VoiceTutError(
+                    "حصة ZeroGPU المرتبطة بحساب Hugging Face المستخدم غير كافية حالياً. "
+                    "انتظر تجدد الحصة أو استخدم مساحة/حساباً آخر لديه حصة متاحة."
+                ) from exc
+            raise VoiceTutError(
+                "فشل طلب التوليد من مساحة VoiceTut: " + message[:240]
+            ) from exc
         audio_result = result[0] if isinstance(result, (tuple, list)) else result
         wav_chunks.append(_audio_result_to_wav(audio_result))
 
