@@ -1,4 +1,17 @@
-import {createClient} from "https://esm.sh/@supabase/supabase-js@2.57.4";
+let createClient;
+try {
+  ({createClient}=await import("https://esm.sh/@supabase/supabase-js@2.57.4"));
+} catch (primaryImportError) {
+  try {
+    ({createClient}=await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm"));
+  } catch (fallbackImportError) {
+    const connection=document.getElementById("connection");
+    if(connection){connection.textContent="تعذر تحميل مكتبة الاتصال";connection.title="تعذر تحميل Supabase JS من مزودي CDN. تحقق من اتصال الإنترنت أو جرّب شبكة أخرى.";}
+    throw fallbackImportError;
+  }
+}
+window.__somalittsBooted=true;
+if(window.__somalittsBootTimer)clearTimeout(window.__somalittsBootTimer);
 if(location.hostname.endsWith(".somalitts.pages.dev")&&location.hostname!=="somalitts.pages.dev"){location.replace("https://somalitts.pages.dev"+location.pathname+location.search+location.hash)}
 const URL="https://eczhhuhwrxfuzfczycug.supabase.co",KEY="sb_publishable_NduGBJGnHbxZPOJz1eYQgg_IWDy0wRa",VB="voice-samples",AB="generated-audio",IB="voice-avatars",LIMIT=8*1024*1024,$=id=>document.getElementById(id);
 const FASTAPI_BASE=(document.querySelector('meta[name="somalitts-api-base"]')?.content||"").trim().replace(/\/+$/,"");
@@ -280,7 +293,30 @@ async function toWav(blobs,gain=1){
  }finally{await c.close().catch(()=>{})}
 }
 async function normalized(file){msg("voiceStatus","جارٍ تحويل التسجيل إلى WAV قياسي…");const b=await toWav([file]);if(b.size>LIMIT)throw Error("العينة بعد التحويل أكبر من 8 MB؛ قلّل مدة التسجيل.");return new File([b],safe(file.name)+".wav",{type:"audio/wav"})}
-async function init(){try{let {data,error}=await db.auth.getSession();if(error)throw error;if(!data.session){const a=await db.auth.signInAnonymously();if(a.error)throw a.error;data.session=a.data}user=data.session.user;$("connection").textContent="المكتبة الخاصة متصلة";$("connection").classList.add("ok");await Promise.all([loadVoices(),loadAudio(),loadHumanVoiceSamples()])}catch(e){$("connection").textContent="تعذر الاتصال";msg("voiceStatus","تعذر الاتصال بـ Supabase: "+e.message,"error")}}
+async function withTimeout(promise,ms,message){let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(message)),ms)})])}finally{clearTimeout(timer)}}
+async function init(){
+ const connection=$("connection");
+ connection.textContent="جارٍ فحص اتصال Supabase…";
+ try{
+  let {data,error}=await withTimeout(db.auth.getSession(),15000,"تأخر رد المصادقة من Supabase لأكثر من 15 ثانية. تحقق من اتصال الإنترنت ثم أعد تحميل الصفحة.");
+  if(error)throw error;
+  if(!data.session){
+   connection.textContent="إنشاء جلسة المكتبة…";
+   const a=await withTimeout(db.auth.signInAnonymously(),20000,"تعذر إنشاء جلسة المكتبة خلال 20 ثانية. تحقق من تفعيل Anonymous Sign-Ins في Supabase > Authentication > Providers.");
+   if(a.error)throw a.error;
+   data={session:a.data.session};
+  }
+  user=data.session.user;
+  connection.textContent="المكتبة الخاصة متصلة";
+  connection.classList.add("ok");
+  await Promise.allSettled([loadVoices(),loadAudio(),loadHumanVoiceSamples()]);
+ }catch(e){
+  connection.textContent="تعذر الاتصال بالمكتبة";
+  connection.classList.remove("ok");
+  connection.title=e.message||"خطأ غير معروف";
+  msg("voiceStatus","تعذر الاتصال بـ Supabase: "+(e.message||"خطأ غير معروف"),"error");
+ }
+}
 async function loadVoices(){if(!user)return;const {data,error}=await db.from("voice_models").select("id,name,metadata,created_at").eq("user_id",user.id).eq("provider","omnivoice").eq("status","ready").is("deleted_at",null).order("created_at",{ascending:false});const root=$("voiceCards"),sel=$("cloneChoice");root.replaceChildren();sel.replaceChildren();if(error){root.innerHTML='<div class="empty">'+esc(error.message)+'</div>';return}profiles=data||[];if(!profiles.length){root.innerHTML='<div class="empty">لا توجد أصوات مستنسخة بعد. أنشئ أول صوت من تبويب إنشاء صوت مستنسخ.</div>';sel.innerHTML='<option value="">لا توجد أصوات</option>';return}for(const p of profiles){const o=document.createElement("option");o.value=p.id;o.textContent=p.name;sel.append(o);const {data:samples}=await db.from("voice_samples").select("storage_path,size_bytes").eq("user_id",user.id).eq("voice_model_id",p.id).order("created_at",{ascending:false}).limit(1);const sample=samples?.[0];let avatar="",audio="";if(p.metadata?.avatar_path){const r=await db.storage.from(IB).createSignedUrl(p.metadata.avatar_path,3600);avatar=r.data?.signedUrl||""}if(sample){const r=await db.storage.from(VB).createSignedUrl(sample.storage_path,3600);audio=r.data?.signedUrl||""}const card=document.createElement("article");card.className="card";const head=document.createElement("div");head.className="card-head";const img=avatar?document.createElement("img"):document.createElement("div");img.className="avatar";if(avatar){img.src=avatar;img.alt=p.name}else img.textContent=p.name.slice(0,1);const info=document.createElement("div");info.innerHTML='<div class="card-title">'+esc(p.name)+'</div><div class="card-sub">OmniVoice · '+(sample?(sample.size_bytes/1048576).toFixed(2)+" MB":"بدون عينة")+'</div>';head.append(img,info);card.append(head);if(audio){const a=document.createElement("audio");a.controls=true;a.src=audio;card.append(a)}const actions=document.createElement("div");actions.className="card-actions";const use=document.createElement("button");use.className="btn primary small";use.textContent="استخدم الصوت";use.onclick=()=>{$("engine").value="clone";$("engine").dispatchEvent(new Event("change"));sel.value=p.id;tab("generate")};const rename=document.createElement("button");rename.className="btn small";rename.textContent="تسمية";rename.onclick=async()=>{const n=prompt("اسم الصوت الجديد:",p.name);if(n?.trim()){const r=await db.from("voice_models").update({name:n.trim().slice(0,80)}).eq("id",p.id).eq("user_id",user.id);if(r.error)msg("voiceStatus",r.error.message,"error");else loadVoices()}};const del=document.createElement("button");del.className="btn danger small";del.textContent="حذف";del.onclick=()=>removeVoice(p);actions.append(use,rename,del);card.append(actions);root.append(card)}}
 async function removeVoice(p){if(!confirm("حذف الصوت وعينته وصورته من مكتبتك؟"))return;const {data:s,error}=await db.from("voice_samples").select("id,storage_path").eq("user_id",user.id).eq("voice_model_id",p.id);if(error)return msg("voiceStatus",error.message,"error");if(s?.length){const r=await db.storage.from(VB).remove(s.map(x=>x.storage_path));if(r.error)return msg("voiceStatus",r.error.message,"error");const d=await db.from("voice_samples").delete().eq("user_id",user.id).eq("voice_model_id",p.id);if(d.error)return msg("voiceStatus",d.error.message,"error")}if(p.metadata?.avatar_path){const r=await db.storage.from(IB).remove([p.metadata.avatar_path]);if(r.error)return msg("voiceStatus",r.error.message,"error")}const u=await db.from("voice_models").update({status:"deleted",deleted_at:new Date().toISOString(),source_sample_path:null,metadata:{}}).eq("id",p.id).eq("user_id",user.id);if(u.error)return msg("voiceStatus",u.error.message,"error");loadVoices()}
 async function loadAudio(){if(!user)return;const {data,error}=await db.from("generated_audio").select("id,title,provider,storage_path,mime_type,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(100);const root=$("audioCards");root.replaceChildren();if(error){root.innerHTML='<div class="empty">'+esc(error.message)+'</div>';return}if(!data?.length){root.innerHTML='<div class="empty">لم تنشئ ملفات صوتية بعد. ستظهر هنا كل نتيجة توليد ناجحة.</div>';return}for(const x of data){const card=document.createElement("article");card.className="card";card.innerHTML='<div class="card-title">'+esc(x.title||"تسجيل صوتي")+'</div><div class="card-sub">'+esc(x.provider||"صوت")+' · '+new Date(x.created_at).toLocaleString("ar")+'</div>';const signed=await db.storage.from(AB).createSignedUrl(x.storage_path,3600);if(signed.data?.signedUrl){const a=document.createElement("audio");a.controls=true;a.src=signed.data.signedUrl;card.append(a)}const actions=document.createElement("div");actions.className="card-actions";const dl=document.createElement("button");dl.className="btn small";dl.textContent="تنزيل";dl.onclick=async()=>{const r=await db.storage.from(AB).download(x.storage_path);if(r.error)return msg("generateStatus",r.error.message,"error");const u=window.URL.createObjectURL(r.data),a=document.createElement("a");a.href=u;a.download=safe(x.title)+"."+(x.mime_type?.includes("mpeg")?"mp3":"wav");a.click();setTimeout(()=>window.URL.revokeObjectURL(u),1500)};const rm=document.createElement("button");rm.className="btn danger small";rm.textContent="حذف";rm.onclick=async()=>{if(!confirm("حذف التسجيل نهائياً؟"))return;const r=await db.storage.from(AB).remove([x.storage_path]);if(r.error)return msg("generateStatus",r.error.message,"error");const d=await db.from("generated_audio").delete().eq("id",x.id).eq("user_id",user.id);if(d.error)return msg("generateStatus",d.error.message,"error");loadAudio()};actions.append(dl,rm);card.append(actions);root.append(card)}}
