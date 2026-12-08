@@ -6,9 +6,12 @@ returned WAV to MP3 through the existing AudioPipeline.
 """
 from __future__ import annotations
 
+import base64
 import io
 import os
 import re
+import subprocess
+import urllib.request
 import wave
 from pathlib import Path
 from typing import Iterable
@@ -65,53 +68,146 @@ def _split_text(text: str, limit: int = MAX_CHUNK_CHARS) -> list[str]:
     return chunks
 
 
-def _audio_result_to_wav(audio_result: object) -> bytes:
-    """Convert Gradio Audio(type='numpy') result into mono PCM WAV bytes."""
+def _read_gradio_audio_file(audio_result: object) -> bytes | None:
+    """Read Gradio FileData variants returned by different gradio_client versions."""
     if isinstance(audio_result, dict):
-        audio_path = audio_result.get("path") or audio_result.get("name")
-        if audio_path:
-            path = Path(str(audio_path))
-            if path.is_file():
-                data = path.read_bytes()
+        # Gradio 4/5 FileData: path is usually downloaded locally; url may be remote.
+        for key in ("path", "name"):
+            value = audio_result.get(key)
+            if value:
+                candidate = Path(str(value))
+                if candidate.is_file():
+                    data = candidate.read_bytes()
+                    if data:
+                        return data
+                if str(value).startswith(("http://", "https://")):
+                    try:
+                        with urllib.request.urlopen(str(value), timeout=90) as response:
+                            data = response.read()
+                        if data:
+                            return data
+                    except Exception as exc:
+                        raise VoiceTutError("تعذر تنزيل ملف الصوت من VoiceTut: " + str(exc)[:180]) from exc
+
+        url = audio_result.get("url")
+        if url:
+            try:
+                with urllib.request.urlopen(str(url), timeout=90) as response:
+                    data = response.read()
                 if data:
                     return data
-        raise VoiceTutError("VoiceTut returned an invalid audio file reference")
+            except Exception as exc:
+                raise VoiceTutError("تعذر تنزيل ملف الصوت من VoiceTut: " + str(exc)[:180]) from exc
 
-    if not (
+        encoded = audio_result.get("data")
+        if encoded:
+            try:
+                return base64.b64decode(encoded)
+            except Exception:
+                pass
+
+        # Some wrappers nest the actual Audio/FileData object.
+        for key in ("audio", "file", "value"):
+            if audio_result.get(key) is not None:
+                data = _read_gradio_audio_file(audio_result[key])
+                if data:
+                    return data
+
+    if isinstance(audio_result, (str, os.PathLike)):
+        value = str(audio_result)
+        path = Path(value)
+        if path.is_file():
+            return path.read_bytes()
+        if value.startswith(("http://", "https://")):
+            try:
+                with urllib.request.urlopen(value, timeout=90) as response:
+                    return response.read()
+            except Exception as exc:
+                raise VoiceTutError("تعذر تنزيل ملف الصوت من VoiceTut: " + str(exc)[:180]) from exc
+
+    # gradio_client may expose FileData as a typed object rather than a dict.
+    for attr in ("path", "name", "url"):
+        value = getattr(audio_result, attr, None)
+        if value:
+            data = _read_gradio_audio_file(value)
+            if data:
+                return data
+    return None
+
+
+def _ensure_pcm_wav(data: bytes) -> bytes:
+    """Normalize WAV/MP3/other Gradio audio files to mono PCM WAV."""
+    if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
+        return data
+
+    # Gradio Audio(type='numpy') is expected to return (sample_rate, ndarray),
+    # but some Gradio Client versions serialize it as a FileData audio file.
+    try:
+        converted = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
+             "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", "-f", "wav", "pipe:1"],
+            input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            check=True, timeout=120,
+        ).stdout
+        if converted.startswith(b"RIFF") and converted[8:12] == b"WAVE":
+            return converted
+    except Exception as exc:
+        detail = getattr(exc, "stderr", b"")
+        if isinstance(detail, bytes):
+            detail = detail.decode("utf-8", "replace")
+        raise VoiceTutError(
+            "VoiceTut أعاد ملفاً صوتياً لكن تعذر تحويله إلى WAV: " + str(detail or exc)[:180]
+        ) from exc
+    raise VoiceTutError("VoiceTut returned an empty or unsupported audio file")
+
+
+def _audio_result_to_wav(audio_result: object) -> bytes:
+    """Normalize Gradio Audio output across tuple, filepath and FileData formats."""
+    # Gradio Audio(type='numpy') tuple: (sample_rate, waveform).
+    if (
         isinstance(audio_result, (tuple, list))
         and len(audio_result) == 2
         and isinstance(audio_result[0], (int, float))
     ):
-        raise VoiceTutError("VoiceTut returned an unsupported audio format")
+        sample_rate, samples = audio_result
+        if not sample_rate or not isinstance(samples, np.ndarray) or samples.size == 0:
+            raise VoiceTutError("VoiceTut returned empty audio")
+        samples = np.asarray(samples)
+        if samples.ndim == 2:
+            if samples.shape[0] <= 2 and samples.shape[1] > 2:
+                samples = samples.T
+            samples = samples.mean(axis=1)
+        if samples.ndim != 1:
+            raise VoiceTutError("VoiceTut returned an unsupported audio shape")
+        if np.issubdtype(samples.dtype, np.integer):
+            pcm = np.clip(samples, -32768, 32767).astype(np.int16)
+        else:
+            pcm = (np.clip(np.nan_to_num(samples.astype(np.float32)), -1.0, 1.0) * 32767.0).astype(np.int16)
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as output:
+            output.setnchannels(1)
+            output.setsampwidth(2)
+            output.setframerate(int(sample_rate))
+            output.writeframes(pcm.tobytes())
+        return buffer.getvalue()
 
-    sample_rate, samples = audio_result
-    if not sample_rate or not isinstance(samples, np.ndarray) or samples.size == 0:
-        raise VoiceTutError("VoiceTut returned empty audio")
+    data = _read_gradio_audio_file(audio_result)
+    if data:
+        return _ensure_pcm_wav(data)
 
-    samples = np.asarray(samples)
-    if samples.ndim == 2:
-        if samples.shape[0] <= 2 and samples.shape[1] > 2:
-            samples = samples.T
-        samples = samples.mean(axis=1)
-    if samples.ndim != 1:
-        raise VoiceTutError("VoiceTut returned an unsupported audio shape")
+    # Some client versions wrap the callback outputs as a list. If the first
+    # value is the audio payload, accept it without mistaking the metrics string.
+    if isinstance(audio_result, (tuple, list)):
+        for item in audio_result:
+            data = _read_gradio_audio_file(item)
+            if data:
+                return _ensure_pcm_wav(data)
 
-    if np.issubdtype(samples.dtype, np.integer):
-        pcm = np.clip(samples, -32768, 32767).astype(np.int16)
-    else:
-        pcm = (
-            np.clip(np.nan_to_num(samples.astype(np.float32)), -1.0, 1.0)
-            * 32767.0
-        ).astype(np.int16)
-
-    buffer = io.BytesIO()
-    with wave.open(buffer, "wb") as output:
-        output.setnchannels(1)
-        output.setsampwidth(2)
-        output.setframerate(int(sample_rate))
-        output.writeframes(pcm.tobytes())
-    return buffer.getvalue()
-
+    kind = type(audio_result).__name__
+    keys = list(audio_result.keys()) if isinstance(audio_result, dict) else []
+    raise VoiceTutError(
+        f"VoiceTut returned an unsupported audio format ({kind}; keys={keys[:8]})"
+    )
 
 def _join_wav_files(wav_files: Iterable[bytes]) -> bytes:
     """Join same-format PCM WAV chunks without introducing transcoding loss."""
