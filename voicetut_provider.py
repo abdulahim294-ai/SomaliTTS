@@ -138,8 +138,7 @@ def _join_wav_files(wav_files: Iterable[bytes]) -> bytes:
     output_buffer = io.BytesIO()
     with wave.open(output_buffer, "wb") as output:
         output.setparams(params)
-        for frame_data in frames:
-            output.writeframesraw(frame_data)
+        output.writeframes(b"".join(frames))
     return output_buffer.getvalue()
 
 
