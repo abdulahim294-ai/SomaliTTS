@@ -682,7 +682,7 @@ async def egyptian_tts(
         logger.warning("VoiceTut request failed: %s", str(exc)[:300])
         raise HTTPException(
             status_code=503,
-            detail="محرك VoiceTut غير متاح أو مزدحم حالياً؛ حاول مرة أخرى لاحقاً",
+            detail=str(exc),
         ) from exc
     except AudioProcessingError as exc:
         logger.exception("VoiceTut audio conversion failed")
